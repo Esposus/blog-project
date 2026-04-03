@@ -1,0 +1,12 @@
+[package]
+name = "blog-cli"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+blog-client = { path = "../blog-client", features = ["http", "grpc"] }
+clap = { workspace = true }
+tokio = { workspace = true }
+anyhow = { workspace = true }
+serde_json = { workspace = true }
+dotenvy = "0.15"
