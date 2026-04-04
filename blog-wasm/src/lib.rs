@@ -1,8 +1,32 @@
 use serde::{Deserialize, Serialize};
-use serde_wasm_bindgen::to_value;
 use wasm_bindgen::prelude::*;
 use wasm_bindgen::JsCast;
 use web_sys::{window, Headers, Request, RequestInit, Response};
+
+#[derive(Serialize)]
+pub struct RegisterRequest {
+    username: String,
+    email: String,
+    password: String,
+}
+
+#[derive(Serialize)]
+pub struct LoginRequest {
+    username: String,
+    password: String,
+}
+
+#[derive(Serialize)]
+pub struct CreatePostRequest {
+    title: String,
+    content: String,
+}
+
+#[derive(Serialize)]
+pub struct UpdatePostRequest {
+    title: String,
+    content: String,
+}
 
 #[derive(Serialize, Deserialize)]
 struct AuthResponse {
@@ -56,6 +80,8 @@ impl BlogApp {
         self.token.as_ref().map(|t| format!("Bearer {}", t))
     }
 
+
+
     async fn request(
         &self,
         method: &str,
@@ -67,22 +93,20 @@ impl BlogApp {
         opts.set_method(method);
         opts.set_mode(web_sys::RequestMode::Cors);
 
+        let headers = Headers::new().map_err(|_| "Failed to create headers")?;
+
         if let Some(auth) = self.get_auth_header() {
-            let headers = Headers::new().map_err(|_| "Failed to create headers")?;
-            headers
-                .set("Authorization", &auth)
+            headers.set("Authorization", &auth)
                 .map_err(|_| "Failed to set auth header")?;
-            opts.set_headers(&headers);
         }
 
         if let Some(body_val) = body {
-            opts.set_body(body_val); // убрали Some()
-            let headers = Headers::new().map_err(|_| "Failed to create headers")?;
-            headers
-                .set("Content-Type", "application/json")
+            opts.set_body(body_val);
+            headers.set("Content-Type", "application/json")
                 .map_err(|_| "Failed to set content-type")?;
-            opts.set_headers(&headers);
         }
+
+        opts.set_headers(&headers);
 
         let request = Request::new_with_str_and_init(&url, &opts)
             .map_err(|e| format!("Failed to create request: {:?}", e))?;
@@ -102,6 +126,10 @@ impl BlogApp {
             return Err(format!("HTTP {}: {}", status, text_str));
         }
 
+        if resp.status() == 204 {
+            return Ok(JsValue::NULL);
+        }
+
         let json = wasm_bindgen_futures::JsFuture::from(resp.json().map_err(|_| "Invalid JSON")?)
             .await
             .map_err(|e| format!("JSON parse error: {:?}", e))?;
@@ -114,36 +142,34 @@ impl BlogApp {
         email: String,
         password: String,
     ) -> Result<JsValue, JsValue> {
-        let body = to_value(&serde_json::json!({
-            "username": username,
-            "email": email,
-            "password": password
-        }))
-        .unwrap();
-        let json = self
-            .request("POST", "/api/auth/register", Some(&body))
-            .await
-            .map_err(|e| JsValue::from_str(&e))?;
-        let resp: AuthResponse =
-            serde_wasm_bindgen::from_value(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        #[derive(Serialize)]
+        struct RegisterRequest { username: String, email: String, password: String }
+
+        let req = RegisterRequest { username, email, password };
+        let body = to_fetch_body(&req).map_err(|e| JsValue::from_str(&e))?;
+
+        let json = self.request("POST", "/api/auth/register", Some(&body))
+            .await.map_err(|e| JsValue::from_str(&e))?;
+
+        let resp: AuthResponse = serde_wasm_bindgen::from_value(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
         self.set_token(resp.token);
-        Ok(to_value(&resp.user).unwrap())
+        Ok(serde_wasm_bindgen::to_value(&resp.user).unwrap())
     }
 
     pub async fn login(&mut self, username: String, password: String) -> Result<JsValue, JsValue> {
-        let body = to_value(&serde_json::json!({
-            "username": username,
-            "password": password
-        }))
-        .unwrap();
-        let json = self
-            .request("POST", "/api/auth/login", Some(&body))
-            .await
-            .map_err(|e| JsValue::from_str(&e))?;
-        let resp: AuthResponse =
-            serde_wasm_bindgen::from_value(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
+        #[derive(Serialize)]
+        struct LoginRequest { username: String, password: String }
+
+        let req = LoginRequest { username, password };
+        let body = to_fetch_body(&req).map_err(|e| JsValue::from_str(&e))?;
+
+        let json = self.request("POST", "/api/auth/login", Some(&body))
+            .await.map_err(|e| JsValue::from_str(&e))?;
+
+        let resp: AuthResponse = serde_wasm_bindgen::from_value(json)
+            .map_err(|e| JsValue::from_str(&e.to_string()))?;
         self.set_token(resp.token);
-        Ok(to_value(&resp.user).unwrap())
+        Ok(serde_wasm_bindgen::to_value(&resp.user).unwrap())
     }
 
     pub fn logout(&mut self) {
@@ -165,11 +191,14 @@ impl BlogApp {
     }
 
     pub async fn create_post(&self, title: String, content: String) -> Result<JsValue, JsValue> {
-        let body = to_value(&serde_json::json!({ "title": title, "content": content })).unwrap();
-        let json = self
-            .request("POST", "/api/posts", Some(&body))
-            .await
-            .map_err(|e| JsValue::from_str(&e))?;
+        #[derive(Serialize)]
+        struct CreatePostRequest { title: String, content: String }
+
+        let req = CreatePostRequest { title, content };
+        let body = to_fetch_body(&req).unwrap();
+
+        let json = self.request("POST", "/api/posts", Some(&body))
+            .await.map_err(|e| JsValue::from_str(&e))?;
         Ok(json)
     }
 
@@ -179,12 +208,15 @@ impl BlogApp {
         title: String,
         content: String,
     ) -> Result<JsValue, JsValue> {
+        #[derive(Serialize)]
+        struct UpdatePostRequest { title: String, content: String }
+
         let path = format!("/api/posts/{}", id);
-        let body = to_value(&serde_json::json!({ "title": title, "content": content })).unwrap();
-        let json = self
-            .request("PUT", &path, Some(&body))
-            .await
-            .map_err(|e| JsValue::from_str(&e))?;
+        let req = UpdatePostRequest { title, content };
+        let body = to_fetch_body(&req).unwrap();
+
+        let json = self.request("PUT", &path, Some(&body))
+            .await.map_err(|e| JsValue::from_str(&e))?;
         Ok(json)
     }
 
@@ -195,4 +227,10 @@ impl BlogApp {
             .map_err(|e| JsValue::from_str(&e))?;
         Ok(())
     }
+}
+
+fn to_fetch_body<T: Serialize>(data: &T) -> Result<JsValue, String> {
+    let json_str = serde_json::to_string(data)
+        .map_err(|e| format!("JSON serialize error: {}", e))?;
+    Ok(JsValue::from_str(&json_str))
 }

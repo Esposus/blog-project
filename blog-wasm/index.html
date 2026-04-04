@@ -1,162 +1,186 @@
-<!DOCTYPE html>
+<!doctype html>
 <html>
-
-<head>
-    <meta charset="UTF-8">
-    <title>Blog WASM</title>
-    <style>
-        body {
-            font-family: sans-serif;
-            max-width: 800px;
-            margin: auto;
-            padding: 20px;
-        }
-
-        .post {
-            border: 1px solid #ccc;
-            margin: 10px 0;
-            padding: 10px;
-        }
-
-        .error {
-            color: red;
-        }
-
-        input,
-        textarea,
-        button {
-            margin: 5px;
-        }
-    </style>
-</head>
-
-<body>
-    <div id="auth">
-        <h2>Register</h2>
-        <input id="reg-username" placeholder="Username"><br>
-        <input id="reg-email" placeholder="Email"><br>
-        <input id="reg-password" type="password" placeholder="Password"><br>
-        <button id="register-btn">Register</button>
-        <h2>Login</h2>
-        <input id="login-username" placeholder="Username"><br>
-        <input id="login-password" type="password" placeholder="Password"><br>
-        <button id="login-btn">Login</button>
-        <button id="logout-btn" style="display:none;">Logout</button>
-        <div id="auth-status"></div>
-    </div>
-
-    <div id="posts-section" style="display:none;">
-        <h2>Posts</h2>
-        <div id="posts-list"></div>
-        <h3>Create Post</h3>
-        <input id="post-title" placeholder="Title"><br>
-        <textarea id="post-content" placeholder="Content"></textarea><br>
-        <button id="create-post-btn">Create Post</button>
-    </div>
-
-    <script type="module">
-        import init, { BlogApp } from './pkg/blog_wasm.js';
-
-        async function run() {
-            await init();
-            const app = new BlogApp("http://localhost:8080");
-
-            function updateUI() {
-                const authenticated = app.is_authenticated();
-                document.getElementById("posts-section").style.display = authenticated ? "block" : "none";
-                document.getElementById("logout-btn").style.display = authenticated ? "inline-block" : "none";
-                document.getElementById("auth-status").innerText = authenticated ? "Logged in" : "Not logged in";
-                if (authenticated) loadPosts();
+    <head>
+        <meta charset="UTF-8" />
+        <title>Blog WASM</title>
+        <style>
+            body {
+                font-family: sans-serif;
+                max-width: 800px;
+                margin: auto;
+                padding: 20px;
             }
 
-            async function loadPosts() {
-                try {
-                    const resp = await app.list_posts(100, 0);
-                    const data = JSON.parse(JSON.stringify(resp));
-                    const container = document.getElementById("posts-list");
-                    container.innerHTML = "";
-                    for (let post of data.posts) {
-                        const div = document.createElement("div");
-                        div.className = "post";
-                        div.innerHTML = `<strong>${post.title}</strong> by user ${post.author_id}<br>${post.content}<br>
+            .post {
+                border: 1px solid #ccc;
+                margin: 10px 0;
+                padding: 10px;
+            }
+
+            .error {
+                color: red;
+            }
+
+            input,
+            textarea,
+            button {
+                margin: 5px;
+            }
+        </style>
+    </head>
+
+    <body>
+        <div id="auth">
+            <h2>Register</h2>
+            <input id="reg-username" placeholder="Username" /><br />
+            <input id="reg-email" placeholder="Email" /><br />
+            <input
+                id="reg-password"
+                type="password"
+                placeholder="Password"
+            /><br />
+            <button id="register-btn">Register</button>
+            <h2>Login</h2>
+            <input id="login-username" placeholder="Username" /><br />
+            <input
+                id="login-password"
+                type="password"
+                placeholder="Password"
+            /><br />
+            <button id="login-btn">Login</button>
+            <button id="logout-btn" style="display: none">Logout</button>
+            <div id="auth-status"></div>
+        </div>
+
+        <div id="posts-section" style="display: none">
+            <h2>Posts</h2>
+            <div id="posts-list"></div>
+            <h3>Create Post</h3>
+            <input id="post-title" placeholder="Title" /><br />
+            <textarea id="post-content" placeholder="Content"></textarea><br />
+            <button id="create-post-btn">Create Post</button>
+        </div>
+
+        <script type="module">
+            import init, { BlogApp } from "./pkg/blog_wasm.js";
+
+            async function run() {
+                await init();
+                const app = new BlogApp("http://localhost:8080");
+
+                function updateUI() {
+                    const authenticated = app.is_authenticated();
+                    document.getElementById("posts-section").style.display =
+                        authenticated ? "block" : "none";
+                    document.getElementById("logout-btn").style.display =
+                        authenticated ? "inline-block" : "none";
+                    document.getElementById("auth-status").innerText =
+                        authenticated ? "Logged in" : "Not logged in";
+                    if (authenticated) loadPosts();
+                }
+
+                async function loadPosts() {
+                    try {
+                        const resp = await app.list_posts(100, 0);
+                        const data = JSON.parse(JSON.stringify(resp));
+                        const container = document.getElementById("posts-list");
+                        container.innerHTML = "";
+                        for (let post of data.posts) {
+                            const div = document.createElement("div");
+                            div.className = "post";
+                            div.innerHTML = `<strong>${post.title}</strong> by user ${post.author_id}<br>${post.content}<br>
                                         <button class="edit-post" data-id="${post.id}">Edit</button>
                                         <button class="delete-post" data-id="${post.id}">Delete</button>`;
-                        container.appendChild(div);
+                            container.appendChild(div);
+                        }
+                        // attach event handlers after rendering
+                        document
+                            .querySelectorAll(".edit-post")
+                            .forEach((btn) => {
+                                btn.addEventListener("click", async (e) => {
+                                    const id = BigInt(btn.dataset.id);
+                                    const newTitle = prompt("New title:");
+                                    if (!newTitle) return;
+                                    const newContent = prompt("New content:");
+                                    try {
+                                        await app.update_post(
+                                            id,
+                                            newTitle,
+                                            newContent || "",
+                                        );
+                                        loadPosts();
+                                    } catch (err) {
+                                        alert("Error: " + err);
+                                    }
+                                });
+                            });
+                        document
+                            .querySelectorAll(".delete-post")
+                            .forEach((btn) => {
+                                btn.addEventListener("click", async (e) => {
+                                    const id = BigInt(btn.dataset.id);
+                                    if (confirm("Delete?")) {
+                                        try {
+                                            await app.delete_post(id);
+                                            loadPosts();
+                                        } catch (err) {
+                                            alert("Error: " + err);
+                                        }
+                                    }
+                                });
+                            });
+                    } catch (err) {
+                        console.error(err);
                     }
-                    // attach event handlers after rendering
-                    document.querySelectorAll('.edit-post').forEach(btn => {
-                        btn.addEventListener('click', async (e) => {
-                            const id = parseInt(btn.dataset.id);
-                            const newTitle = prompt("New title:");
-                            if (!newTitle) return;
-                            const newContent = prompt("New content:");
-                            try {
-                                await app.update_post(id, newTitle, newContent || "");
-                                loadPosts();
-                            } catch (err) {
-                                alert("Error: " + err);
-                            }
-                        });
-                    });
-                    document.querySelectorAll('.delete-post').forEach(btn => {
-                        btn.addEventListener('click', async (e) => {
-                            const id = parseInt(btn.dataset.id);
-                            if (confirm("Delete?")) {
-                                try {
-                                    await app.delete_post(id);
-                                    loadPosts();
-                                } catch (err) {
-                                    alert("Error: " + err);
-                                }
-                            }
-                        });
-                    });
-                } catch (err) {
-                    console.error(err);
                 }
-            }
 
-            document.getElementById("register-btn").onclick = async () => {
-                const username = document.getElementById("reg-username").value;
-                const email = document.getElementById("reg-email").value;
-                const password = document.getElementById("reg-password").value;
-                try {
-                    await app.register(username, email, password);
+                document.getElementById("register-btn").onclick = async () => {
+                    const username =
+                        document.getElementById("reg-username").value;
+                    const email = document.getElementById("reg-email").value;
+                    const password =
+                        document.getElementById("reg-password").value;
+                    try {
+                        await app.register(username, email, password);
+                        updateUI();
+                    } catch (err) {
+                        alert("Register error: " + err);
+                    }
+                };
+                document.getElementById("login-btn").onclick = async () => {
+                    const username =
+                        document.getElementById("login-username").value;
+                    const password =
+                        document.getElementById("login-password").value;
+                    try {
+                        await app.login(username, password);
+                        updateUI();
+                    } catch (err) {
+                        alert("Login error: " + err);
+                    }
+                };
+                document.getElementById("logout-btn").onclick = () => {
+                    app.logout();
                     updateUI();
-                } catch (err) {
-                    alert("Register error: " + err);
-                }
-            };
-            document.getElementById("login-btn").onclick = async () => {
-                const username = document.getElementById("login-username").value;
-                const password = document.getElementById("login-password").value;
-                try {
-                    await app.login(username, password);
-                    updateUI();
-                } catch (err) {
-                    alert("Login error: " + err);
-                }
-            };
-            document.getElementById("logout-btn").onclick = () => {
-                app.logout();
+                };
+                document.getElementById("create-post-btn").onclick =
+                    async () => {
+                        const title =
+                            document.getElementById("post-title").value;
+                        const content =
+                            document.getElementById("post-content").value;
+                        try {
+                            await app.create_post(title, content);
+                            document.getElementById("post-title").value = "";
+                            document.getElementById("post-content").value = "";
+                            loadPosts();
+                        } catch (err) {
+                            alert("Create error: " + err);
+                        }
+                    };
                 updateUI();
-            };
-            document.getElementById("create-post-btn").onclick = async () => {
-                const title = document.getElementById("post-title").value;
-                const content = document.getElementById("post-content").value;
-                try {
-                    await app.create_post(title, content);
-                    document.getElementById("post-title").value = "";
-                    document.getElementById("post-content").value = "";
-                    loadPosts();
-                } catch (err) {
-                    alert("Create error: " + err);
-                }
-            };
-            updateUI();
-        }
-        run();
-    </script>
-</body>
-
+            }
+            run();
+        </script>
+    </body>
 </html>

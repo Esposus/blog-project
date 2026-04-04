@@ -92,9 +92,9 @@ async fn main() -> std::io::Result<()> {
     let grpc_service = GrpcBlogService::new(auth_service, blog_service);
     let grpc_server = Server::builder()
         .add_service(BlogServiceServer::new(grpc_service))
-        .serve("[::1]:50051".parse().unwrap());
+        .serve("0.0.0.0:50051".parse().unwrap());
 
-    println!("HTTP server on 0.0.0.0:8080, gRPC server on [::1]:50051");
+    println!("HTTP server on 0.0.0.0:8080, gRPC server on 0.0.0.0:50051");
     tokio::select! {
         res = http_server => res?,
         res = grpc_server => res.map_err(|e| std::io::Error::new(std::io::ErrorKind::Other, e))?,
